@@ -36,5 +36,10 @@
     "tailwindcss": "^4.3.5",
     "typescript": "^5.9.0",
     "vitest": "^4.1.12"
+  },
+  "optionalDependencies": {
+    "@next/swc-linux-x64-musl": "^16.5.1",
+    "@tailwindcss/oxide-linux-x64-musl": "^4.3.5",
+    "lightningcss-linux-x64-musl": "^1.33.0"
   }
 }
