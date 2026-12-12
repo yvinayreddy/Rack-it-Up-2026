@@ -4,10 +4,10 @@
 
 **An AI-powered study workspace for understanding, revising, and mastering complex subjects.**
 
-![Status](https://img.shields.io/badge/status-scaffolded-blue)
+![Status](https://img.shields.io/badge/status-MVP%20development-blue)
 ![License](https://img.shields.io/badge/license-Apache_2.0-green)
 
-[Overview](#overview) • [Problem](#the-problem) • [Features](#planned-features) • [How It Works](#how-it-works) • [Roadmap](#roadmap) • [Contributing](#contributing)
+[Overview](#overview) • [Problem](#the-problem) • [Features](#current-features) • [How It Works](#how-it-works) • [Roadmap](#roadmap) • [Contributing](#contributing)
 
 </div>
 
@@ -15,11 +15,11 @@
 
 ## Overview
 
-**Rack-It-Up 2026** is a planned learning platform that turns study material from different sources into a single, personalized learning experience. It is designed to help students ask questions, summarize lessons, practice concepts, track progress, and stay consistent—while keeping explanations grounded in the material they provide.
+**Rack-It-Up 2026** is a learning platform that turns study material from different sources into a personalized learning experience. It helps students ask questions, practice concepts, track progress, and stay consistent while keeping explanations grounded in their own material.
 
 The project brings AI tutoring, content analysis, exam preparation, revision tools, and learning analytics into one unified workspace.
 
-> **Project status:** The application is scaffolded and runs end to end: Next.js App Router UI, route handlers, a Prisma/PostgreSQL schema with pgvector, and the AI, study, storage, and extraction modules. Authentication, file ingestion, and embeddings are the next milestones.
+> **Project status:** The application has a working Next.js UI, authenticated API routes, PostgreSQL/Prisma persistence, local and S3-ready storage, source processing, embeddings, chat, quizzes, flashcards, plans, and insights. Topic extraction, deadline planning, topic-scoped chat, semantic vector retrieval, PDF/OCR, and the progress dashboard remain in progress.
 
 ## The Problem
 
@@ -33,7 +33,7 @@ Rack-It-Up 2026 aims to solve this by providing:
 - Short, structured explanations instead of overwhelming responses
 - Clear progress tracking and a consistent study routine
 
-## Planned Features
+## Current Features
 
 ### AI Learning Assistant
 
@@ -132,7 +132,7 @@ Select an exam syllabus, upload previous study materials, create a revision sche
 
 Paste a YouTube link or upload an audio recording, generate a concise outline, create flash cards, and export key points.
 
-## Proposed Architecture
+## Architecture
 
 ```text
                          +-------------------+
@@ -159,25 +159,22 @@ Paste a YouTube link or upload an audio recording, generate a concise outline, c
       +----------------+
 ```
 
-The final implementation may evolve as product requirements are validated. The architecture should remain modular so providers, storage services, and source processors can be replaced or extended.
+The implementation is modular so providers, storage services, and source processors can be replaced or extended. See [Architecture](docs/architecture.md) for the target topic and planning model.
 
-## Suggested Technology Stack
+## Technology Stack
 
-The following stack is a starting recommendation; it is not confirmed implementation yet.
-
-| Area | Suggested choice |
+| Area | Choice |
 | --- | --- |
-| Frontend | Next.js |
-| Backend | a Next.js API layer |
-| Database | PostgreSQL |
-| Vector search | pgvector or a managed vector database |
-| AI generation | A provider-compatible LLM API |
-| Authentication | OAuth with email/password support |
-| File storage | Object storage such as S3-compatible storage |
-| Document processing | PDF, OCR, and text extraction services |
-| Media processing | A transcription API or local speech-to-text pipeline |
-| Testing | Unit, integration, and end-to-end test suites |
-| Deployment | Docker with a container-friendly cloud platform |
+| Frontend | Next.js 16 App Router, React 19, Tailwind CSS 4 |
+| Backend | Next.js route handlers |
+| Database | PostgreSQL 17 via Prisma |
+| Vector search | pgvector |
+| AI generation | Any OpenAI-compatible endpoint |
+| Authentication | HTTP-only session cookie with email/password |
+| File storage | Local development uploads, S3-compatible production storage |
+| Document processing | Plain text/notes extraction; PDF and OCR planned |
+| Testing | Vitest for pure logic |
+| Deployment | Docker and Docker Compose |
 
 ## Repository Structure
 
@@ -200,7 +197,7 @@ providers and pipelines can be replaced without touching the UI:
 │   └── lib/
 │       ├── ai/               # Provider client, prompts, retrieval (RAG)
 │       ├── api/              # Response envelope and error mapping
-│       ├── auth/             # Session lookup (next milestone)
+│       ├── auth/             # Session lookup and guards
 │       ├── db/               # Prisma client singleton
 │       ├── extraction/       # Source text extraction
 │       ├── storage/          # Local uploads, S3-ready
@@ -272,20 +269,23 @@ Open http://localhost:3000. `GET /api/health` reports which integrations are con
 
 ## Roadmap
 
-- [ ] Finalize the MVP scope and core user journeys
-- [ ] Create low-fidelity wireframes and product design
-- [ ] Scaffold the web application
-- [ ] Add authentication and user profiles
-- [ ] Implement PDF and document ingestion
-- [ ] Build the contextual AI tutor
-- [ ] Add vector search and source-grounded responses
-- [ ] Implement summaries, flash cards, and quizzes
-- [ ] Add study plans and streak tracking
-- [ ] Add YouTube, audio, and web source support
-- [ ] Add analytics and weak-area detection
-- [ ] Add mock tests and answer evaluation
+- [x] Scaffold the Next.js web application
+- [x] Add authentication and source isolation
+- [x] Add source upload and text ingestion
+- [x] Add chunking and optional embeddings
+- [x] Build the source-grounded AI tutor
+- [x] Add generated quizzes and graded attempts
+- [x] Add flashcard generation and spaced repetition
+- [x] Add generated study plans and learning insights
+- [ ] Implement PDF text extraction and OCR
+- [ ] Replace source-order retrieval with pgvector similarity search
+- [ ] Extract, order, edit and link topics from all sources
+- [ ] Implement deadline, macro, micro and re-planning flows
+- [ ] Build topic pages with material, exam questions and mistakes
+- [ ] Add ahead/behind progress and weekly dashboards
+- [ ] Add YouTube, audio and web source support
 - [ ] Improve accessibility and mobile experiences
-- [ ] Add automated testing and deployment
+- [ ] Add broader integration and end-to-end test coverage
 
 ## MVP Scope
 

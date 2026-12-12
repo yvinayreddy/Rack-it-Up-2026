@@ -1,121 +1,282 @@
 # API reference
 
-All routes return the same envelope:
+All routes use the same JSON envelope:
 
 ```json
-{ "ok": true, "data": { } }
-{ "ok": false, "error": { "message": "…", "code": "…" } }
+{ "ok": true, "data": {} }
+{ "ok": false, "error": { "message": "...", "code": "..." } }
 ```
 
-Every route except `/api/health` and the `/api/auth/*` routes requires a session
-cookie. Register or log in first; those routes set an `httpOnly` cookie that a
-browser then sends automatically.
+Every route except `/api/health` and `/api/auth/*` requires a session cookie.
+Register or log in first; those routes set an `httpOnly` cookie that the browser
+sends automatically.
 
 ```bash
 curl -c cookies.txt -X POST http://localhost:3000/api/auth/register \
   -H "content-type: application/json" \
-  -d '{"email":"you@example.com","password":"at-least-8-chars"}'
+  -d '{"email":"you@example.com","password":"at-least-8-chars","name":"Your Name"}'
 
 curl -b cookies.txt http://localhost:3000/api/sources
 ```
 
-| Method | Route | Purpose | Status |
+## Route summary
+
+| Method | Route | Purpose | Requirements |
 | --- | --- | --- | --- |
-| GET | `/api/health` | Liveness plus which integrations are configured | Ready |
-| POST | `/api/auth/register` | Create an account and start a session | Ready |
-| POST | `/api/auth/login` | Start a session for existing credentials | Ready |
-| POST | `/api/auth/logout` | Clear the session cookie | Ready |
-| GET | `/api/sources` | List the user's sources with chunk counts | Ready |
-| POST | `/api/sources` | Create a source from a note or upload reference | Ready |
-| GET | `/api/sources/:id` | One source with its chunks | Ready |
-| DELETE | `/api/sources/:id` | Delete a source and its chunks | Ready |
-| POST | `/api/sources/:id/process` | Chunk the extracted text and mark it ready | Ready |
-| POST | `/api/chat` | Grounded tutor answer with citations | Ready (needs auth + AI) |
-| POST | `/api/quiz` | Generate a quiz from a source | Ready (needs auth + AI) |
-| PUT | `/api/quiz` | Submit answers, store a graded attempt | Ready (needs auth) |
-| GET | `/api/flashcards` | Cards due now | Ready (needs auth) |
-| POST | `/api/flashcards` | Generate cards from a source | Ready (needs auth + AI) |
-| PUT | `/api/flashcards` | Rate recall and reschedule | Ready (needs auth) |
-| GET | `/api/plan` | Study plans with tasks | Ready (needs auth) |
-| POST | `/api/plan` | Generate a study plan | Ready (needs auth + AI) |
-| GET | `/api/insights` | Aggregated mastery and attempt history | Ready (needs auth) |
+| GET | `/api/health` | Liveness and integration status | None |
+| POST | `/api/auth/register` | Create an account and start a session | Valid email and password |
+| POST | `/api/auth/login` | Start a session | Valid credentials |
+| POST | `/api/auth/logout` | Clear the session cookie | Session |
+| GET | `/api/sources` | List sources and chunk counts | Session |
+| POST | `/api/sources` | Create a source from JSON or multipart data | Session |
+| GET | `/api/sources/:id` | Read one source and its chunks | Session |
+| DELETE | `/api/sources/:id` | Delete a source and its stored file | Session |
+| POST | `/api/sources/:id/process` | Chunk text and optionally create embeddings | Session |
+| POST | `/api/chat` | Grounded tutor answer with citations | Session and AI chat config |
+| POST | `/api/quiz` | Generate a quiz from a source | Session and AI chat config |
+| PUT | `/api/quiz` | Submit answers and store a graded attempt | Session |
+| GET | `/api/flashcards` | List cards due now | Session |
+| POST | `/api/flashcards` | Generate cards from a source | Session and AI chat config |
+| PUT | `/api/flashcards` | Review a card and update spaced repetition | Session |
+| GET | `/api/plan` | List study plans and tasks | Session |
+| POST | `/api/plan` | Generate a study plan | Session and AI chat config |
+| GET | `/api/insights` | Aggregated mastery and attempt history | Session |
 
 ## Error codes
 
 | Code | Status | Meaning |
 | --- | --- | --- |
-| `VALIDATION_ERROR` | 422 | The request body failed its Zod schema |
-| `UNAUTHENTICATED` | 401 | No session, or the session expired |
+| `VALIDATION_ERROR` | 422 | The request body or query failed validation |
+| `UNAUTHENTICATED` | 401 | No session or an expired session |
 | `INVALID_CREDENTIALS` | 401 | Email or password is wrong |
-| `EMAIL_TAKEN` | 409 | An account with that email already exists |
+| `EMAIL_TAKEN` | 409 | The account email already exists |
 | `NOT_FOUND` | 404 | The row does not exist or belongs to another user |
 | `NO_TEXT` | 409 | The source has no extracted text to process |
 | `EMPTY_TEXT` | 422 | Extraction produced nothing usable |
 | `EMPTY_FILE` | 422 | The uploaded file has no bytes |
-| `FILE_TOO_LARGE` | 413 | Upload is over the 25 MB limit |
-| `AI_NOT_CONFIGURED` | 503 | `AI_API_KEY` / `AI_CHAT_MODEL` are unset |
-| `AI_REQUEST_FAILED` | 502 | The provider rejected the request or returned nothing usable |
-| `EXTRACTION_UNAVAILABLE` | 501 | That source kind has no extractor yet |
-| `NOT_IMPLEMENTED` | 501 | Feature is scaffolded but not built |
-| `INTERNAL_ERROR` | 500 | Unexpected server error (logged) |
+| `FILE_TOO_LARGE` | 413 | Upload exceeds 25 MB |
+| `AI_NOT_CONFIGURED` | 503 | `AI_API_KEY` or `AI_CHAT_MODEL` is unset |
+| `AI_REQUEST_FAILED` | 502 | The provider rejected the request or returned invalid output |
+| `EXTRACTION_UNAVAILABLE` | 501 | The source kind has no extractor yet |
+| `NOT_IMPLEMENTED` | 501 | A feature is scaffolded but not implemented |
+| `INTERNAL_ERROR` | 500 | An unexpected server error occurred |
+
+## Authentication
+
+### `POST /api/auth/register`
+
+Request:
+
+```json
+{
+  "email": "you@example.com",
+  "password": "at-least-8-chars",
+  "name": "Your Name"
+}
+```
+
+Creates the account and sets the session cookie.
+
+### `POST /api/auth/login`
+
+```json
+{
+  "email": "you@example.com",
+  "password": "at-least-8-chars"
+}
+```
+
+### `POST /api/auth/logout`
+
+Clears the session cookie. The response is the standard success envelope.
 
 ## Sources
 
-`GET /api/sources` accepts `status` (`PENDING`, `PROCESSING`, `READY`, `FAILED`),
-`limit` (1-100, default 50) and `offset` (default 0):
+### `GET /api/sources`
 
-```json
-{
-  "ok": true,
-  "data": {
-    "items": [
-      { "id": "…", "title": "Cell biology", "kind": "NOTE", "status": "READY",
-        "sourceUrl": null, "error": null, "createdAt": "…", "chunkCount": 4 }
-    ],
-    "total": 1,
-    "limit": 50,
-    "offset": 0
-  }
-}
-```
+Query parameters:
 
-`POST /api/sources` takes either JSON or a multipart upload:
+| Parameter | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `status` | `PENDING`, `PROCESSING`, `READY`, `FAILED` | all | Filter by status |
+| `limit` | integer 1-100 | 50 | Page size |
+| `offset` | integer >= 0 | 0 | Page offset |
+
+Returns `items`, `total`, `limit`, and `offset`.
+
+### `POST /api/sources`
+
+Create a source from a pasted note or URL reference:
 
 ```bash
-# A pasted note
 curl -b cookies.txt -X POST http://localhost:3000/api/sources \
   -H "content-type: application/json" \
-  -d '{"title":"Cell biology","kind":"NOTE","text":"Mitochondria produce ATP."}'
-
-# A file (kind is inferred from the MIME type and filename when omitted)
-curl -b cookies.txt -X POST http://localhost:3000/api/sources \
-  -F "file=@notes.md" -F "title=Photosynthesis"
+  -d '{
+    "title": "Cell biology",
+    "kind": "NOTE",
+    "text": "Mitochondria produce ATP."
+  }'
 ```
 
-A source is created with status `PENDING` and the extracted text stored on the
-row. Call `POST /api/sources/:id/process` to split that text into
-`SourceChunk` rows and flip it to `READY`; the step is re-runnable and replaces
-the previous chunks. Embeddings are written when `AI_API_KEY` and
-`AI_EMBEDDING_MODEL` are set; a provider failure is reported in the response as
-`embeddingError` and recorded on the source rather than discarding the chunks.
+Supported kinds: `PDF`, `DOCUMENT`, `SLIDE`, `WEB`, `VIDEO`, `AUDIO`, `NOTE`.
+The JSON form accepts `title`, `kind`, optional `text`, `sourceUrl`, and
+`mimeType`. Provide `text` or `sourceUrl`.
 
-`DELETE /api/sources/:id` removes the row, its chunks through the cascade, and
-the stored original if one was uploaded.
-
-
-## Example
+Upload a file with multipart form data:
 
 ```bash
-curl http://localhost:3000/api/health
+curl -b cookies.txt -X POST http://localhost:3000/api/sources \
+  -F "file=@notes.md" \
+  -F "title=Photosynthesis"
 ```
+
+The kind is inferred from `kind`, MIME type, or filename when omitted.
+Uploads are capped at 25 MB. The source is stored as `PENDING` with extracted
+text when extraction succeeds.
+
+### `GET /api/sources/:id`
+
+Returns source metadata, `textLength`, `chunkCount`, and chunks in ordinal order.
+The full `extractedText` field is not returned.
+
+### `DELETE /api/sources/:id`
+
+Deletes the database row, cascaded chunks and dependent rows, plus the stored
+upload when one exists.
+
+### `POST /api/sources/:id/process`
+
+Replaces the source chunks from `extractedText`, calculates token counts, and
+marks the source `READY`. It is safe to call repeatedly.
+
+If AI and embedding configuration are present, vectors are written to
+`SourceChunk.embedding`. Embedding failure is returned as `embeddingError` and
+recorded on the source while chunks remain available.
+
+Example response:
 
 ```json
 {
   "ok": true,
   "data": {
-    "status": "ok",
-    "time": "2026-01-01T09:00:00.000Z",
-    "integrations": { "ai": false, "storage": "local", "transcription": false }
+    "id": "...",
+    "status": "READY",
+    "chunkCount": 4,
+    "embedded": true,
+    "embeddingError": null
   }
 }
 ```
+
+## AI tutor
+
+### `POST /api/chat`
+
+```json
+{
+  "sessionId": "optional-existing-session-id",
+  "sourceId": "optional-source-id",
+  "question": "Explain ATP synthesis.",
+  "style": "plain"
+}
+```
+
+`style` accepts `plain` or `detailed`. If `sessionId` is omitted, a chat session
+is created. The selected source scopes retrieval; without `sourceId`, chunks
+from the user's sources are candidates.
+
+Retrieval currently ranks up to 40 source chunks in source order and sends the
+top six to the provider. Semantic pgvector retrieval is planned. The response
+contains `sessionId` and `answer`.
+
+## Quiz
+
+### `POST /api/quiz`
+
+```json
+{
+  "sourceId": "...",
+  "count": 10,
+  "difficulty": "MEDIUM"
+}
+```
+
+`count` is 1-20 and defaults to a provider implementation default. `difficulty`
+accepts `EASY`, `MEDIUM`, or `HARD`. Returns the stored quiz and questions.
+
+### `PUT /api/quiz`
+
+```json
+{
+  "quizId": "...",
+  "answers": {
+    "question-id": "answer"
+  }
+}
+```
+
+Creates a completed `QuizAttempt` and returns the attempt ID, score, max score,
+and scoring details.
+
+## Flashcards
+
+### `GET /api/flashcards`
+
+Returns up to 50 cards whose `dueAt` is now or earlier.
+
+### `POST /api/flashcards`
+
+```json
+{
+  "sourceId": "...",
+  "count": 20
+}
+```
+
+`count` is 1-40. Cards are stored immediately and return the created count.
+
+### `PUT /api/flashcards`
+
+```json
+{
+  "cardId": "...",
+  "quality": 4
+}
+```
+
+`quality` is 0-5. The response contains the updated card ID, due date, and
+interval.
+
+Flashcards remain available in the current implementation; the target topic
+experience in `docs/architecture.md` removes standalone flashcards.
+
+## Study plans
+
+### `GET /api/plan`
+
+Returns up to 10 plans, newest first, with tasks ordered by due date.
+
+### `POST /api/plan`
+
+```json
+{
+  "goal": "Prepare for the biology exam",
+  "topics": ["Cell biology", "Genetics"],
+  "days": 14,
+  "minutesPerDay": 60
+}
+```
+
+`topics`, `days`, and `minutesPerDay` are optional. Creates a plan and its tasks.
+
+## Insights
+
+### `GET /api/insights`
+
+Returns:
+
+- source count
+- due card count
+- average completed quiz percentage
+- 20 most recent completed attempts
+- three weakest recorded topic progress rows
