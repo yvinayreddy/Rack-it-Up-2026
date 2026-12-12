@@ -4,7 +4,7 @@
 
 **An AI-powered study workspace for understanding, revising, and mastering complex subjects.**
 
-![Status](https://img.shields.io/badge/status-planning-blue)
+![Status](https://img.shields.io/badge/status-scaffolded-blue)
 ![License](https://img.shields.io/badge/license-Apache_2.0-green)
 
 [Overview](#overview) • [Problem](#the-problem) • [Features](#planned-features) • [How It Works](#how-it-works) • [Roadmap](#roadmap) • [Contributing](#contributing)
@@ -19,7 +19,7 @@
 
 The project brings AI tutoring, content analysis, exam preparation, revision tools, and learning analytics into one unified workspace.
 
-> **Project status:** This repository is currently in the idea and planning stage. The application, APIs, and setup instructions will be added as implementation begins.
+> **Project status:** The application is scaffolded and runs end to end: Next.js App Router UI, route handlers, a Prisma/PostgreSQL schema with pgvector, and the AI, study, storage, and extraction modules. Authentication, file ingestion, and embeddings are the next milestones.
 
 ## The Problem
 
@@ -95,7 +95,6 @@ Rack-It-Up 2026 aims to solve this by providing:
 Study source
     |
     +-- PDF / Document
-    +-- Video / Audio
     +-- Web resource
     +-- Typed notes
                 |
@@ -168,8 +167,8 @@ The following stack is a starting recommendation; it is not confirmed implementa
 
 | Area | Suggested choice |
 | --- | --- |
-| Frontend | React or Next.js |
-| Backend | Node.js, Python, or a Next.js API layer |
+| Frontend | Next.js |
+| Backend | a Next.js API layer |
 | Database | PostgreSQL |
 | Vector search | pgvector or a managed vector database |
 | AI generation | A provider-compatible LLM API |
@@ -182,43 +181,94 @@ The following stack is a starting recommendation; it is not confirmed implementa
 
 ## Repository Structure
 
-The final repository structure will depend on the selected framework. A modular structure is recommended:
+The implementation is a single Next.js application with a modular `src/lib`, so
+providers and pipelines can be replaced without touching the UI:
 
 ```text
 .
-├── apps/
-│   ├── web/              # Student-facing interface
-│   └── api/              # Authentication, data, and AI endpoints
-├── packages/
-│   ├── ai/               # Prompts, providers, and RAG utilities
-│   ├── study/            # Quizzes, plans, flash cards, and scoring
-│   └── shared/           # Shared types and utilities
-├── docs/                 # Architecture and product documentation
-├── tests/                # Integration and end-to-end tests
-├── LICENSE
+├── src/
+│   ├── app/
+│   │   ├── (app)/            # Workspace: dashboard, sources, chat, quiz, flashcards, plan, insights
+│   │   ├── (auth)/           # Login and registration
+│   │   ├── api/              # Route handlers (health, sources, chat, quiz, flashcards, plan, insights)
+│   │   ├── layout.tsx
+│   │   ├── page.tsx          # Landing page
+│   │   └── globals.css       # Tailwind 4 theme tokens
+│   ├── components/
+│   │   ├── layout/           # Sidebar and topbar shell
+│   │   └── ui/               # Button, card, input, empty state, badge
+│   └── lib/
+│       ├── ai/               # Provider client, prompts, retrieval (RAG)
+│       ├── api/              # Response envelope and error mapping
+│       ├── auth/             # Session lookup (next milestone)
+│       ├── db/               # Prisma client singleton
+│       ├── extraction/       # Source text extraction
+│       ├── storage/          # Local uploads, S3-ready
+│       ├── study/            # Quiz, flashcards, plan, scoring
+│       ├── shared/           # Types and utilities
+│       └── env.ts            # Validated environment contract
+├── prisma/schema.prisma      # Data model (users, sources, chunks, chats, quizzes, plans)
+├── db/init/                  # pgvector and citext extensions for Docker
+├── docs/                     # Architecture and API documentation
+├── tests/                    # Test notes; unit tests sit next to their modules
+├── Dockerfile
+├── docker-compose.yml
 └── README.md
 ```
 
+
 ## Getting Started
 
-Implementation has not started yet, so there are no runnable application commands or environment variables at this stage.
-
-Once the MVP is scaffolded, this section will include:
-
-1. Prerequisites
-2. Repository cloning
-3. Dependency installation
-4. Environment configuration
-5. Database setup
-6. Development server commands
-7. Test and build commands
-
-Example clone command:
+**Prerequisites:** Node.js 22+ and Docker (for PostgreSQL with pgvector).
 
 ```bash
 git clone https://github.com/yvinayreddy/Rack-it-Up-2026.git
 cd Rack-it-Up-2026
 ```
+
+**1. Install dependencies**
+
+```bash
+npm install
+```
+
+**2. Configure the environment**
+
+```bash
+copy .env.example .env
+```
+
+The defaults point at the Docker database and leave the AI provider blank, so the
+app runs without any paid service. Set `AI_API_KEY` and `AI_CHAT_MODEL` (any
+OpenAI-compatible endpoint) to enable the tutor, quizzes, cards, and plans.
+
+**3. Start PostgreSQL and sync the schema**
+
+```bash
+docker compose up -d
+npm run db:push
+```
+
+**4. Run the app**
+
+```bash
+npm run dev
+```
+
+Open http://localhost:3000. `GET /api/health` reports which integrations are configured.
+
+**Other commands**
+
+| Command | Purpose |
+| --- | --- |
+| `npm run build` | Production build |
+| `npm start` | Serve the production build |
+| `npm run lint` | ESLint |
+| `npm run typecheck` | TypeScript, no emit |
+| `npm test` | Unit tests (see `tests/README.md`) |
+| `npm run db:migrate` | Create a reviewable migration |
+| `npm run db:studio` | Browse the database |
+
 
 ## Roadmap
 

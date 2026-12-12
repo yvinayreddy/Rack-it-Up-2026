@@ -1,0 +1,268 @@
+// Prisma schema for Rack-It-Up 2026.
+// Docs: https://pris.ly/d/prisma-schema
+//
+// Run `npm run db:push` for a quick local sync, or `npm run db:migrate` to
+// create a reviewable migration. pgvector is enabled by db/init/01-extensions.sql.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ---------------------------------------------------------------------------
+// Accounts
+// ---------------------------------------------------------------------------
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  name         String?
+  passwordHash String?
+  image        String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  sources     Source[]
+  chatSessions ChatSession[]
+  quizzes     Quiz[]
+  attempts    QuizAttempt[]
+  flashcards  Flashcard[]
+  studyPlans  StudyPlan[]
+  progress    TopicProgress[]
+}
+
+// ---------------------------------------------------------------------------
+// Study material
+// ---------------------------------------------------------------------------
+
+enum SourceKind {
+  PDF
+  DOCUMENT
+  SLIDE
+  WEB
+  VIDEO
+  AUDIO
+  NOTE
+}
+
+enum SourceStatus {
+  PENDING
+  PROCESSING
+  READY
+  FAILED
+}
+
+model Source {
+  id         String       @id @default(cuid())
+  userId     String
+  title      String
+  kind       SourceKind
+  status     SourceStatus @default(PENDING)
+  mimeType   String?
+  sizeBytes  Int?
+  storageKey String?
+  sourceUrl  String?
+  error      String?
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @updatedAt
+
+  user       User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  chunks     SourceChunk[]
+  chats      ChatSession[]
+  quizzes    Quiz[]
+  flashcards Flashcard[]
+
+  @@index([userId, createdAt])
+}
+
+model SourceChunk {
+  id         String @id @default(cuid())
+  sourceId   String
+  ordinal    Int
+  content    String
+  tokenCount Int    @default(0)
+  page       Int?
+  // 1536 matches the default embedding model. Change it here AND in
+  // AI_EMBEDDING_DIMENSIONS, then re-run `npm run db:push`.
+  embedding  Unsupported("vector(1536)")?
+
+  source Source @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+
+  @@unique([sourceId, ordinal])
+  @@index([sourceId])
+}
+
+// ---------------------------------------------------------------------------
+// AI tutor
+// ---------------------------------------------------------------------------
+
+enum ChatRole {
+  USER
+  ASSISTANT
+  SYSTEM
+}
+
+model ChatSession {
+  id        String   @id @default(cuid())
+  userId    String
+  sourceId  String?
+  title     String   @default("New chat")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user     User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  source   Source?       @relation(fields: [sourceId], references: [id], onDelete: SetNull)
+  messages ChatMessage[]
+
+  @@index([userId, updatedAt])
+}
+
+model ChatMessage {
+  id        String   @id @default(cuid())
+  sessionId String
+  role      ChatRole
+  content   String
+  citations Json     @default("[]")
+  createdAt DateTime @default(now())
+
+  session ChatSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId, createdAt])
+}
+
+// ---------------------------------------------------------------------------
+// Practice
+// ---------------------------------------------------------------------------
+
+enum Difficulty {
+  EASY
+  MEDIUM
+  HARD
+}
+
+enum QuestionKind {
+  MULTIPLE_CHOICE
+  SHORT_ANSWER
+  LONG_ANSWER
+  CODE
+}
+
+model Quiz {
+  id         String     @id @default(cuid())
+  userId     String
+  sourceId   String?
+  title      String
+  difficulty Difficulty @default(MEDIUM)
+  createdAt  DateTime   @default(now())
+
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  source    Source?       @relation(fields: [sourceId], references: [id], onDelete: SetNull)
+  questions QuizQuestion[]
+  attempts  QuizAttempt[]
+
+  @@index([userId, createdAt])
+}
+
+model QuizQuestion {
+  id          String       @id @default(cuid())
+  quizId      String
+  ordinal     Int
+  kind        QuestionKind @default(MULTIPLE_CHOICE)
+  prompt      String
+  options     Json         @default("[]")
+  answer      String
+  explanation String?
+
+  quiz Quiz @relation(fields: [quizId], references: [id], onDelete: Cascade)
+
+  @@unique([quizId, ordinal])
+}
+
+model QuizAttempt {
+  id          String    @id @default(cuid())
+  quizId      String
+  userId      String
+  score       Float     @default(0)
+  maxScore    Float     @default(0)
+  answers     Json      @default("[]")
+  startedAt   DateTime  @default(now())
+  completedAt DateTime?
+
+  quiz Quiz @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, startedAt])
+}
+
+model Flashcard {
+  id         String    @id @default(cuid())
+  userId     String
+  sourceId   String?
+  front      String
+  back       String
+  easeFactor Float     @default(2.5)
+  interval   Int       @default(0)
+  dueAt      DateTime  @default(now())
+  createdAt  DateTime  @default(now())
+
+  user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  source Source? @relation(fields: [sourceId], references: [id], onDelete: SetNull)
+
+  @@index([userId, dueAt])
+}
+
+// ---------------------------------------------------------------------------
+// Planning and insights
+// ---------------------------------------------------------------------------
+
+model StudyPlan {
+  id        String   @id @default(cuid())
+  userId    String
+  title     String
+  goal      String?
+  startsAt  DateTime @default(now())
+  endsAt    DateTime?
+  createdAt DateTime @default(now())
+
+  user  User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tasks StudyTask[]
+
+  @@index([userId, createdAt])
+}
+
+enum TaskStatus {
+  TODO
+  DONE
+  SKIPPED
+}
+
+model StudyTask {
+  id               String     @id @default(cuid())
+  planId           String
+  title            String
+  topic            String?
+  estimatedMinutes Int        @default(30)
+  dueAt            DateTime?
+  status           TaskStatus @default(TODO)
+
+  plan StudyPlan @relation(fields: [planId], references: [id], onDelete: Cascade)
+
+  @@index([planId, dueAt])
+}
+
+model TopicProgress {
+  id             String    @id @default(cuid())
+  userId         String
+  topic          String
+  mastery        Float     @default(0)
+  minutesStudied Int       @default(0)
+  lastReviewedAt DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, topic])
+}
