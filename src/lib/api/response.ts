@@ -14,7 +14,7 @@ export function fail(message: string, status = 400, code?: string) {
 }
 
 export function unauthorized() {
-  return fail("Not authenticated. Sign-in is not implemented yet.", 401, "UNAUTHENTICATED");
+  return fail("Not authenticated. Sign in and retry.", 401, "UNAUTHENTICATED");
 }
 
 export function notImplemented(feature: string, hint?: string) {

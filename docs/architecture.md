@@ -34,14 +34,18 @@ Route handler (src/app/api/**)  -- auth guard -->  requireUser()
 
 ## Ingestion pipeline
 
-1. `POST /api/sources` creates the `Source` row (status `PENDING`).
-2. Text is extracted by `src/lib/extraction` (notes and plain text work today).
-3. `POST /api/sources/:id/process` chunks the text with `chunkText` and stores
-   `SourceChunk` rows, then flips the source to `READY`.
-4. Embedding is the open step: call `embedTexts` and write the vectors to
-   `SourceChunk.embedding`, then replace the ordering fallback in
-   `src/app/api/chat/route.ts` with a pgvector similarity query.
-
+1. `POST /api/sources` extracts the text (inline note, upload, or URL reference)
+   and stores the `Source` row with `extractedText`, status `PENDING`.
+2. Extraction lives in `src/lib/extraction`: notes and plain text work today,
+   every other kind throws a typed `ExtractionUnavailableError` (501).
+3. `POST /api/sources/:id/process` chunks `extractedText` with `chunkText`,
+   replaces the `SourceChunk` rows, and flips the source to `READY`. Because the
+   text is kept on the row, the step is re-runnable and never duplicates chunks.
+4. When `AI_API_KEY` and `AI_EMBEDDING_MODEL` are set, that same step writes the
+   vectors to `SourceChunk.embedding`. It is best effort: a provider failure is
+   recorded on the source instead of discarding the chunks. Replacing the
+   ordering fallback in `src/app/api/chat/route.ts` with a pgvector similarity
+   query is the remaining step.
 ## Grounding rules
 
 - Answers may only use retrieved excerpts.
